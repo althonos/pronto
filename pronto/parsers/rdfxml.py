@@ -109,13 +109,14 @@ class RdfXMLParser(BaseParser):
         with typechecked.disabled():
 
             curies = self._make_curies(tree)
+            restrictions = self._index_restrictions(tree)
 
             for prop in tree.iterfind(_NS["owl"]["ObjectProperty"]):
                 self._extract_object_property(prop, curies)
             for prop in tree.iterfind(_NS["owl"]["AnnotationProperty"]):
                 self._extract_annotation_property(prop, curies)
             for class_ in tree.iterfind(_NS["owl"]["Class"]):
-                self._extract_term(class_, curies)
+                self._extract_term(class_, curies, restrictions)
             for axiom in tree.iterfind(_NS["owl"]["Axiom"]):
                 self._process_axiom(axiom, curies)
 
@@ -123,6 +124,27 @@ class RdfXMLParser(BaseParser):
         self.symmetrize_lineage()
 
     # -- Helper methods ------------------------------------------------------
+
+    def _index_restrictions(self, tree: etree.ElementTree) -> Dict[str, etree.Element]:
+        """Index restriction definitions by their document-local blank node IDs."""
+        tag = _NS["owl"]["Restriction"]
+        literal_path = f".//*[@{_NS['rdf']['parseType']}='Literal']//{tag}"
+        literal_restrictions = set(tree.iterfind(literal_path))
+        resource = _NS["rdf"]["resource"]
+        on_property = f"{_NS['owl']['onProperty']}[@{resource}]"
+        some_values_from = f"{_NS['owl']['someValuesFrom']}[@{resource}]"
+
+        restrictions = {}
+        for elem in tree.iter(tag):
+            node_id = elem.get(_NS["rdf"]["nodeID"])
+            if node_id is None or elem in literal_restrictions:
+                continue
+            # A repeated mention of the node may omit the restriction's properties.
+            if node_id not in restrictions or (
+                elem.find(on_property) is not None and elem.find(some_values_from) is not None
+            ):
+                restrictions[node_id] = elem
+        return restrictions
 
     def _make_curies(self, tree: etree.ElementTree):
         curies = {}
@@ -296,7 +318,12 @@ class RdfXMLParser(BaseParser):
         # return the extracted metadata
         return meta
 
-    def _extract_term(self, elem: etree.Element, curies: Dict[str, str]):
+    def _extract_term(
+        self,
+        elem: etree.Element,
+        curies: Dict[str, str],
+        restrictions: Dict[str, etree.Element],
+    ):
         """Extract the term from a `owl:Class` element."""
         if __debug__:
             if elem.tag != _NS["owl"]["Class"]:
@@ -327,6 +354,9 @@ class RdfXMLParser(BaseParser):
 
             if tag == _NS["rdfs"]["subClassOf"]:
                 restriction = child.find(_NS["owl"]["Restriction"])
+                node_id = attrib.get(_NS["rdf"]["nodeID"])
+                if restriction is None and node_id is not None:
+                    restriction = restrictions.get(node_id)
                 if _NS["rdf"]["resource"] in attrib:
                     if attrib[_NS["rdf"]["resource"]] != _NS["owl"].raw("Thing"):
                         iri = attrib[_NS["rdf"]["resource"]]

@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 [Unreleased]: https://github.com/althonos/pronto/compare/v2.7.4...HEAD
+### Fixed
+- Missing relationships from RDF/XML subclass restrictions referenced by `rdf:nodeID` ([#252](https://github.com/althonos/pronto/issues/252)).
 
 ## [v2.7.4] - 2026-10-19
 [v2.7.4]: https://github.com/althonos/pronto/compare/v2.7.3...v2.7.4

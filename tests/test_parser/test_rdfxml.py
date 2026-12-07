@@ -303,6 +303,56 @@ class TestRdfXMLParser(unittest.TestCase):
         develops_from = ont.get_relationship("develops_from")
         self.assertIn(ont["TST:001"], ont["TST:002"].relationships[develops_from])
 
+    def test_term_relationship_node_id(self):
+        ont = self.get_ontology("""
+            <owl:Ontology/>
+            <owl:ObjectProperty rdf:about="urn:test:partOf"/>
+            <owl:Class rdf:about="urn:test:Left"/>
+            <owl:Class rdf:about="urn:test:Right"/>
+            <owl:Class rdf:about="urn:test:Before">
+                <rdfs:subClassOf rdf:nodeID="left"/>
+            </owl:Class>
+            <owl:Restriction rdf:nodeID="left">
+                <owl:onProperty rdf:resource="urn:test:partOf"/>
+                <owl:someValuesFrom rdf:resource="urn:test:Left"/>
+            </owl:Restriction>
+            <owl:Class rdf:about="urn:test:After">
+                <rdfs:subClassOf rdf:nodeID="left"/>
+                <rdfs:subClassOf rdf:nodeID="right"/>
+            </owl:Class>
+            <owl:Class rdf:about="urn:test:Inline">
+                <rdfs:subClassOf>
+                    <owl:Restriction rdf:nodeID="right">
+                        <owl:onProperty rdf:resource="urn:test:partOf"/>
+                        <owl:someValuesFrom rdf:resource="urn:test:Right"/>
+                    </owl:Restriction>
+                </rdfs:subClassOf>
+            </owl:Class>
+            <owl:Restriction rdf:nodeID="left"/>
+        """)
+        part_of = ont.get_relationship("urn:test:partOf")
+        left, right = ont["urn:test:Left"], ont["urn:test:Right"]
+        self.assertEqual(ont["urn:test:Before"].relationships[part_of], {left})
+        self.assertEqual(ont["urn:test:After"].relationships[part_of], {left, right})
+
+    def test_term_relationship_unknown_node_id(self):
+        with self.assertWarnsRegex(
+            pronto.warnings.SyntaxWarning, "cannot process `rdfs:subClassOf`"
+        ):
+            ont = self.get_ontology("""
+                <owl:Ontology/>
+                <owl:Class rdf:about="urn:test:Piece">
+                    <rdfs:subClassOf rdf:nodeID="missing"/>
+                    <rdfs:comment rdf:parseType="Literal">An example restriction:
+                        <owl:Restriction rdf:nodeID="missing">
+                            <owl:onProperty rdf:resource="urn:test:partOf"/>
+                            <owl:someValuesFrom rdf:resource="urn:test:Piece"/>
+                        </owl:Restriction>
+                    </rdfs:comment>
+                </owl:Class>
+            """)
+        self.assertFalse(ont["urn:test:Piece"].relationships)
+
     def test_term_xref_as_property_resource(self):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", pronto.warnings.SyntaxWarning)
